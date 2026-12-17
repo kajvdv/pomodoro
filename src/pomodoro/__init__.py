@@ -13,9 +13,40 @@ Features
 Run:  python pomodoro.py
 """
 
+import shutil
+import subprocess
+import sys
+import threading
 import time
 import tkinter as tk
 from tkinter import ttk
+
+
+def play_chime(root: tk.Misc) -> None:
+    """Play an audible chime without blocking the UI. Falls back to Tk's bell."""
+
+    def worker():
+        try:
+            if sys.platform == "win32":
+                import winsound
+                # Three rising tones through the speakers (independent of system sound scheme)
+                for freq in (660, 880, 1100):
+                    winsound.Beep(freq, 220)
+                return
+            if sys.platform == "darwin":
+                subprocess.run(["afplay", "/System/Library/Sounds/Glass.aiff"], check=False)
+                return
+            for cmd in (["paplay", "/usr/share/sounds/freedesktop/stereo/complete.oga"],
+                        ["canberra-gtk-play", "-i", "complete"]):
+                if shutil.which(cmd[0]):
+                    subprocess.run(cmd, check=False,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    return
+        except Exception:
+            pass
+        root.after(0, root.bell)
+
+    threading.Thread(target=worker, daemon=True).start()
 
 WORK, SHORT, LONG = "work", "short", "long"
 
@@ -216,7 +247,7 @@ class PomodoroApp:
             self._start()
 
     def _notify(self):
-        self.root.bell()
+        play_chime(self.root)
         # Bring window to front briefly so the end of a phase isn't missed
         try:
             self.root.deiconify()
